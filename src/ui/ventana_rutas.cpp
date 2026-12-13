@@ -10,18 +10,27 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QStringList>
 #include <QTableWidget>
 #include <QVBoxLayout>
+
+#include <limits>
+#include <vector>
 
 namespace paquetes {
 
 VentanaRutas::VentanaRutas(QWidget* parent)
     : QWidget(parent),
       escenario_(crearEscenarioDemo()),
-      grafo_(escenario_.crearGrafo()) {
+      grafo_(escenario_.crearGrafo()),
+      fenwick_([this] {
+          std::vector<int> pesos;
+          for (const auto& parada : escenario_.paradas) pesos.push_back(parada.pesoKg);
+          return pesos;
+      }()) {
     setWindowTitle(QStringLiteral("Simulador de reparto de paquetes"));
-    resize(1060, 620);
+    resize(1160, 780);
 
     auto* contenido = new QVBoxLayout(this);
     contenido->setContentsMargins(20, 18, 20, 20);
@@ -53,7 +62,7 @@ VentanaRutas::VentanaRutas(QWidget* parent)
     columnas->addLayout(controles);
     auto* panelRuta = new QGroupBox(QStringLiteral("Ruta más corta · Dijkstra"));
     auto* disenoRuta = new QVBoxLayout(panelRuta);
-    controles->addWidget(panelRuta);
+    controles->addWidget(panelRuta, 1);
 
     auto* formulario = new QFormLayout;
     origen_ = new QComboBox;
@@ -93,29 +102,80 @@ VentanaRutas::VentanaRutas(QWidget* parent)
 
     auto* panelParadas = new QGroupBox(QStringLiteral("Orden de entregas"));
     auto* disenoParadas = new QVBoxLayout(panelParadas);
-    auto* tabla = new QTableWidget(static_cast<int>(escenario_.paradas.size()), 2);
-    tabla->setHorizontalHeaderLabels({QStringLiteral("Parada"), QStringLiteral("Peso (kg)")});
-    tabla->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    tabla->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    tabla->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    tabla->setMinimumHeight(166);
-    tabla->setAccessibleName(QStringLiteral("Paradas ordenadas y peso de los paquetes"));
-    for (int fila = 0; fila < tabla->rowCount(); ++fila) {
+    tablaParadas_ = new QTableWidget(static_cast<int>(escenario_.paradas.size()), 2);
+    tablaParadas_->setHorizontalHeaderLabels({QStringLiteral("Parada"), QStringLiteral("Peso (kg)")});
+    tablaParadas_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    tablaParadas_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    tablaParadas_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tablaParadas_->setMinimumHeight(166);
+    tablaParadas_->setAccessibleName(QStringLiteral("Paradas ordenadas y peso de los paquetes"));
+    for (int fila = 0; fila < tablaParadas_->rowCount(); ++fila) {
         const auto& parada = escenario_.paradas[fila];
-        tabla->setItem(fila, 0, new QTableWidgetItem(nombre(parada.nodo)));
+        tablaParadas_->setItem(fila, 0, new QTableWidgetItem(QStringLiteral("%1 · %2").arg(fila + 1).arg(nombre(parada.nodo))));
         auto* peso = new QTableWidgetItem(QString::number(parada.pesoKg));
         peso->setTextAlignment(Qt::AlignCenter);
-        tabla->setItem(fila, 1, peso);
+        tablaParadas_->setItem(fila, 1, peso);
     }
-    disenoParadas->addWidget(tabla);
-    controles->addWidget(panelParadas, 1);
+    disenoParadas->addWidget(tablaParadas_);
+    controles->addWidget(panelParadas);
+
+    auto* panelFenwick = new QGroupBox(QStringLiteral("Consultas de pesos · Fenwick Tree"));
+    auto* disenoFenwick = new QVBoxLayout(panelFenwick);
+    auto* formularioFenwick = new QFormLayout;
+    inicioFenwick_ = new QSpinBox;
+    finFenwick_ = new QSpinBox;
+    posicionFenwick_ = new QSpinBox;
+    pesoFenwick_ = new QSpinBox;
+    for (auto* campo : {inicioFenwick_, finFenwick_, posicionFenwick_}) campo->setRange(1, static_cast<int>(escenario_.paradas.size()));
+    pesoFenwick_->setRange(0, std::numeric_limits<int>::max());
+    inicioFenwick_->setValue(2);
+    finFenwick_->setValue(4);
+    formularioFenwick->addRow(QStringLiteral("Desde parada"), inicioFenwick_);
+    formularioFenwick->addRow(QStringLiteral("Hasta parada"), finFenwick_);
+    formularioFenwick->addRow(QStringLiteral("Editar parada"), posicionFenwick_);
+    formularioFenwick->addRow(QStringLiteral("Nuevo peso (kg)"), pesoFenwick_);
+    disenoFenwick->addLayout(formularioFenwick);
+    auto* accionesFenwick = new QHBoxLayout;
+    auto* consultar = new QPushButton(QStringLiteral("Consultar rango"));
+    auto* actualizar = new QPushButton(QStringLiteral("Actualizar peso"));
+    accionesFenwick->addWidget(consultar);
+    accionesFenwick->addWidget(actualizar);
+    disenoFenwick->addLayout(accionesFenwick);
+    auto* reproduccionFenwick = new QHBoxLayout;
+    reproducirFenwick_ = new QPushButton(QStringLiteral("Reproducir"));
+    siguienteFenwick_ = new QPushButton(QStringLiteral("Siguiente paso"));
+    reiniciarFenwick_ = new QPushButton(QStringLiteral("Reiniciar"));
+    reproduccionFenwick->addWidget(reproducirFenwick_);
+    reproduccionFenwick->addWidget(siguienteFenwick_);
+    reproduccionFenwick->addWidget(reiniciarFenwick_);
+    disenoFenwick->addLayout(reproduccionFenwick);
+    progresoFenwick_ = new QLabel;
+    descripcionFenwick_ = new QLabel;
+    descripcionFenwick_->setWordWrap(true);
+    salidaFenwick_ = new QLabel;
+    salidaFenwick_->setWordWrap(true);
+    disenoFenwick->addWidget(progresoFenwick_);
+    disenoFenwick->addWidget(descripcionFenwick_);
+    disenoFenwick->addWidget(salidaFenwick_);
+    controles->addWidget(panelFenwick, 1);
 
     temporizador_.setInterval(650);
     connect(&temporizador_, &QTimer::timeout, this, &VentanaRutas::avanzar);
+    temporizadorFenwick_.setInterval(650);
+    connect(&temporizadorFenwick_, &QTimer::timeout, this, &VentanaRutas::avanzarFenwick);
     connect(calcular, &QPushButton::clicked, this, &VentanaRutas::calcularRuta);
     connect(reproducir_, &QPushButton::clicked, this, &VentanaRutas::alternarReproduccion);
     connect(siguiente_, &QPushButton::clicked, this, &VentanaRutas::avanzar);
     connect(reiniciar_, &QPushButton::clicked, this, &VentanaRutas::reiniciarVisualizacion);
+    connect(consultar, &QPushButton::clicked, this, &VentanaRutas::consultarFenwick);
+    connect(actualizar, &QPushButton::clicked, this, &VentanaRutas::actualizarFenwick);
+    connect(reproducirFenwick_, &QPushButton::clicked, this, [this] {
+        if (temporizadorFenwick_.isActive()) temporizadorFenwick_.stop(); else temporizadorFenwick_.start();
+        if (temporizadorFenwick_.isActive()) avanzarFenwick();
+        actualizarControlesFenwick();
+    });
+    connect(siguienteFenwick_, &QPushButton::clicked, this, &VentanaRutas::avanzarFenwick);
+    connect(reiniciarFenwick_, &QPushButton::clicked, this, &VentanaRutas::reiniciarFenwick);
     const auto limpiarSeleccion = [this] {
         resultado_.reset();
         reiniciarVisualizacion();
@@ -123,6 +183,7 @@ VentanaRutas::VentanaRutas(QWidget* parent)
     connect(origen_, &QComboBox::currentIndexChanged, this, limpiarSeleccion);
     connect(destino_, &QComboBox::currentIndexChanged, this, limpiarSeleccion);
     reiniciarVisualizacion();
+    actualizarControlesFenwick();
 }
 
 void VentanaRutas::calcularRuta() {
@@ -205,6 +266,77 @@ void VentanaRutas::actualizarControles() {
     reproducir_->setEnabled(quedanPasos);
     siguiente_->setEnabled(quedanPasos && !reproduciendo);
     reiniciar_->setEnabled(pasoActual_ > 0);
+}
+
+void VentanaRutas::consultarFenwick() {
+    try {
+        resultadoFenwick_ = fenwick_.consultar(static_cast<std::size_t>(inicioFenwick_->value()),
+                                               static_cast<std::size_t>(finFenwick_->value()));
+        reiniciarFenwick();
+    } catch (const std::exception& error) {
+        salidaFenwick_->setText(QString::fromUtf8(error.what()));
+    }
+}
+
+void VentanaRutas::actualizarFenwick() {
+    try {
+        const auto posicion = static_cast<std::size_t>(posicionFenwick_->value());
+        resultadoFenwick_ = fenwick_.asignar(posicion, pesoFenwick_->value());
+        escenario_.paradas.at(posicion - 1).pesoKg = pesoFenwick_->value();
+        tablaParadas_->item(static_cast<int>(posicion - 1), 1)->setText(QString::number(pesoFenwick_->value()));
+        reiniciarFenwick();
+    } catch (const std::exception& error) {
+        salidaFenwick_->setText(QString::fromUtf8(error.what()));
+    }
+}
+
+void VentanaRutas::avanzarFenwick() {
+    if (!resultadoFenwick_ || pasoFenwickActual_ >= resultadoFenwick_->pasos.size()) return;
+    const auto& paso = resultadoFenwick_->pasos[pasoFenwickActual_++];
+    if (const auto* consulta = std::get_if<NodoFenwickConsultado>(&paso)) {
+        descripcionFenwick_->setText(QStringLiteral("Se consulta ft[%1] = %2; acumulado: %3 kg.")
+                                         .arg(consulta->indice).arg(consulta->valor).arg(consulta->acumulado));
+    } else {
+        const auto& actualizacion = std::get<NodoFenwickActualizado>(paso);
+        descripcionFenwick_->setText(QStringLiteral("Se actualiza ft[%1] de %2 a %3 kg.")
+                                         .arg(actualizacion.indice).arg(actualizacion.valorAnterior)
+                                         .arg(actualizacion.valorNuevo));
+    }
+    progresoFenwick_->setText(QStringLiteral("Paso %1 de %2")
+                                  .arg(pasoFenwickActual_).arg(resultadoFenwick_->pasos.size()));
+    if (pasoFenwickActual_ == resultadoFenwick_->pasos.size()) {
+        temporizadorFenwick_.stop();
+        mostrarResultadoFenwick();
+    }
+    actualizarControlesFenwick();
+}
+
+void VentanaRutas::reiniciarFenwick() {
+    temporizadorFenwick_.stop();
+    pasoFenwickActual_ = 0;
+    progresoFenwick_->clear();
+    salidaFenwick_->clear();
+    if (resultadoFenwick_) {
+        progresoFenwick_->setText(QStringLiteral("Paso 0 de %1").arg(resultadoFenwick_->pasos.size()));
+        descripcionFenwick_->setText(QStringLiteral("Avanza o reproduce los accesos al árbol."));
+        if (resultadoFenwick_->pasos.empty()) mostrarResultadoFenwick();
+    } else {
+        descripcionFenwick_->setText(QStringLiteral("Consulta un rango o actualiza el peso de una parada."));
+    }
+    actualizarControlesFenwick();
+}
+
+void VentanaRutas::actualizarControlesFenwick() {
+    const bool quedan = resultadoFenwick_ && pasoFenwickActual_ < resultadoFenwick_->pasos.size();
+    const bool reproduciendo = temporizadorFenwick_.isActive();
+    reproducirFenwick_->setText(reproduciendo ? QStringLiteral("Pausar") : QStringLiteral("Reproducir"));
+    reproducirFenwick_->setEnabled(quedan);
+    siguienteFenwick_->setEnabled(quedan && !reproduciendo);
+    reiniciarFenwick_->setEnabled(resultadoFenwick_.has_value());
+}
+
+void VentanaRutas::mostrarResultadoFenwick() {
+    if (resultadoFenwick_) salidaFenwick_->setText(QStringLiteral("Resultado: %1 kg").arg(resultadoFenwick_->resultado));
 }
 
 QString VentanaRutas::nombre(NodoId nodo) const {

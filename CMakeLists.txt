@@ -13,6 +13,7 @@ option(PAQUETES_BUILD_GUI "Compilar la interfaz de escritorio" ON)
 add_library(paquetes_core
     src/dijkstra.cpp
     src/escenario.cpp
+    src/fenwick.cpp
 )
 target_include_directories(paquetes_core PUBLIC include)
 
@@ -32,4 +33,7 @@ if(BUILD_TESTING)
     add_executable(paquetes_pruebas tests/dijkstra.cpp)
     target_link_libraries(paquetes_pruebas PRIVATE paquetes_core)
     add_test(NAME dijkstra COMMAND paquetes_pruebas)
+    add_executable(paquetes_pruebas_fenwick tests/fenwick.cpp)
+    target_link_libraries(paquetes_pruebas_fenwick PRIVATE paquetes_core)
+    add_test(NAME fenwick COMMAND paquetes_pruebas_fenwick)
 endif()
