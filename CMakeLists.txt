@@ -8,5 +8,28 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 
-add_library(paquetes_core src/escenario.cpp)
+option(PAQUETES_BUILD_GUI "Compilar la interfaz de escritorio" ON)
+
+add_library(paquetes_core
+    src/dijkstra.cpp
+    src/escenario.cpp
+)
 target_include_directories(paquetes_core PUBLIC include)
+
+if(PAQUETES_BUILD_GUI)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets)
+
+    add_executable(paquetes WIN32
+        src/ui/main.cpp
+        src/ui/mapa_rutas.cpp
+        src/ui/ventana_rutas.cpp
+    )
+    target_link_libraries(paquetes PRIVATE paquetes_core Qt6::Widgets)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(paquetes_pruebas tests/dijkstra.cpp)
+    target_link_libraries(paquetes_pruebas PRIVATE paquetes_core)
+    add_test(NAME dijkstra COMMAND paquetes_pruebas)
+endif()

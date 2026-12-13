@@ -2,6 +2,14 @@
 
 namespace paquetes {
 
+Grafo Escenario::crearGrafo() const {
+    Grafo grafo(static_cast<int>(puntos.size()));
+    for (const auto& calle : calles) {
+        grafo.agregarCalle(calle.a, calle.b, calle.metros);
+    }
+    return grafo;
+}
+
 Escenario crearEscenarioDemo() {
     return {
         {
